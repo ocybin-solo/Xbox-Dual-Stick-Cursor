@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dual-Stick Cursor Overlay</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: transparent !important;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #f8fafc;
+    }
+
+    /* Fullscreen SVG Virtual Cursor Layer */
+    #overlay-svg {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* Subtle top pill badge when menu is closed */
+    #status-pill {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      backdrop-filter: blur(8px);
+      font-size: 12px;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 20;
+      transition: opacity 0.2s ease;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #f59e0b;
+    }
+    .dot.connected {
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+    }
+
+    /* Modal Backdrop & Settings Card (shown when View is pressed) */
+    #settings-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.45);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+    #settings-backdrop.open {
+      display: flex;
+    }
+
+    #settings-card {
+      width: 440px;
+      max-width: 92vw;
+      max-height: 92vh;
+      overflow-y: auto;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 20px;
+      padding: 22px 24px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.8);
+      padding-bottom: 12px;
+    }
+
+    .header-row h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .kbd-hint {
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.15);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .val-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #38bdf8;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr 1fr;
+      gap: 12px;
+    }
+
+    .toggle-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(30, 41, 59, 0.7);
+      border: 1px solid rgba(71, 85, 105, 0.5);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    select,
+    input[type="color"] {
+      width: 100%;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid rgba(71, 85, 105, 0.7);
+      background: #1e293b;
+      color: #f8fafc;
+      padding: 4px 10px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    input[type="color"] {
+      padding: 2px 4px;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    button {
+      flex: 1;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .btn-primary {
+      background: #0284c7;
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: #0369a1;
+    }
+
+    .btn-secondary {
+      background: #1e293b;
+      border-color: #334155;
+      color: #cbd5e1;
+    }
+    .btn-secondary:hover {
+      background: #334155;
+    }
+
+    .btn-danger {
+      background: rgba(225, 29, 72, 0.18);
+      border-color: rgba(244, 63, 94, 0.4);
+      color: #fda4af;
+      flex: 0 0 auto;
+    }
+    .btn-danger:hover {
+      background: rgba(225, 29, 72, 0.3);
+    }
+
+    /* Button bindings */
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      border-top: 1px solid rgba(51, 65, 85, 0.8);
+      padding-top: 12px;
+    }
+
+    .bind-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      margin-top: 6px;
+    }
+
+    .bind-name {
+      flex: 1;
+    }
+
+    .bind-btn {
+      flex: 0 0 190px;
+      padding: 7px 10px;
+      background: #1e293b;
+      border-color: #334155;
+      color: #e2e8f0;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .bind-btn:hover {
+      background: #334155;
+    }
+    .bind-btn.listening {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: #f59e0b;
+      color: #fde68a;
+    }
+
+    .bind-clear {
+      flex: 0 0 auto;
+      padding: 7px 10px;
+      background: transparent;
+      border-color: #334155;
+      color: #94a3b8;
+      font-size: 12px;
+    }
+    .bind-clear:hover {
+      background: #334155;
+    }
+
+    .hint {
+      font-size: 11px;
+      color: #94a3b8;
+      line-height: 1.4;
+    }
+
+    .monitor-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .monitor-row .btn-secondary {
+      flex: 0 0 auto;
+    }
+
+    /* Geometry debug view */
+    #debug-frame {
+      position: fixed;
+      inset: 0;
+      border: 3px solid #e879f9;
+      pointer-events: none;
+      z-index: 39;
+      display: none;
+    }
+
+    #debug-panel {
+      position: fixed;
+      left: 12px;
+      bottom: 12px;
+      z-index: 60;
+      display: none;
+      pointer-events: none;
+      white-space: pre;
+      font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #f5d0fe;
+      background: rgba(0, 0, 0, 0.78);
+      border: 1px solid #e879f9;
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+
+    /* Gamepad menu navigation highlight */
+    .nav-focus {
+      outline: 2px solid #38bdf8;
+      outline-offset: 3px;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .nav-editing {
+      outline: 2px solid #f59e0b;
+      outline-offset: 3px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.12);
+    }
+  </style>
+</head>
+<body>
+  <!-- Fullscreen Transparent SVG Overlay -->
+  <svg id="overlay-svg">
+    <g id="guide-rings-group">
+      <!-- Primary Macro Ring -->
+      <circle
+        id="primary-ring"
+        cx="50%"
+        cy="50%"
+        r="400"
+        fill="none"
+        stroke="#22d3ee"
+        stroke-width="1.75"
+        stroke-dasharray="8 6"
+        opacity="0.55"
+      />
+      <!-- Secondary Fine Region Ring (anchored to Primary Dot) -->
+      <circle
+        id="secondary-ring"
+        cx="50%"
+        cy="50%"
+        r="380"
+        fill="rgba(251, 191, 36, 0.04)"
+        stroke="#fbbf24"
+        stroke-width="1.5"
+        opacity="0.7"
+      />
+    </g>
+
+    <!-- Tether line connecting Primary Anchor to Secondary Cursor (own toggle, independent of rings) -->
+    <line
+      id="tether-line"
+      x1="50%"
+      y1="50%"
+      x2="50%"
+      y2="50%"
+      stroke="#94a3b8"
+      stroke-width="1.5"
+      stroke-dasharray="3 3"
+      opacity="0.8"
+    />
+
+    <!-- Screen center marker and the dotted line from center to the primary pointer -->
+    <circle id="center-mark" cx="50%" cy="50%" r="4" fill="none" stroke="#22d3ee" stroke-width="1.5" opacity="0.8" />
+    <line
+      id="center-line"
+      x1="50%"
+      y1="50%"
+      x2="50%"
+      y2="50%"
+      stroke="#22d3ee"
+      stroke-width="1.5"
+      stroke-dasharray="3 3"
+      opacity="0.8"
+      style="display: none;"
+    />
+
+    <!-- Primary Pointer: where the primary (macro) stick currently maps to -->
+    <g id="primary-pointer" transform="translate(960, 540)">
+      <circle id="primary-pointer-ring" r="12" fill="none" stroke="#22d3ee" stroke-width="2" />
+      <circle id="primary-pointer-dot" r="4" fill="#22d3ee" />
+    </g>
+
+    <!-- Secondary Precision Virtual Cursor (Shape switched dynamically) -->
+    <g id="secondary-cursor-group" transform="translate(960, 540)">
+      <!-- Crosshair Shape -->
+      <g id="shape-crosshair">
+        <circle r="11" fill="none" stroke="#fbbf24" stroke-width="2" />
+        <line x1="-17" y1="0" x2="-6" y2="0" stroke="#fbbf24" stroke-width="2" />
+        <line x1="6" y1="0" x2="17" y2="0" stroke="#fbbf24" stroke-width="2" />
+        <line x1="0" y1="-17" x2="0" y2="-6" stroke="#fbbf24" stroke-width="2" />
+        <line x1="0" y1="6" x2="0" y2="17" stroke="#fbbf24" stroke-width="2" />
+        <circle r="2.5" fill="#ffffff" />
+      </g>
+      <!-- Ring Shape -->
+      <g id="shape-ring" style="display: none;">
+        <circle r="13" fill="none" stroke="#fbbf24" stroke-width="2.5" />
+        <circle r="3" fill="#fbbf24" />
+      </g>
+      <!-- Diamond Shape -->
+      <g id="shape-diamond" style="display: none;">
+        <polygon points="0,-14 14,0 0,14 -14,0" fill="none" stroke="#fbbf24" stroke-width="2.2" />
+        <circle r="2.5" fill="#ffffff" />
+      </g>
+      <!-- Minimal Dot Shape -->
+      <g id="shape-dot" style="display: none;">
+        <circle r="6" fill="#fbbf24" stroke="#0f172a" stroke-width="1.5" />
+      </g>
+    </g>
+
+    <!-- Geometry debug: magenta cross = the page's own center -->
+    <g id="debug-group" style="display: none;">
+      <line id="dbg-h" x1="0" y1="0" x2="0" y2="0" stroke="#e879f9" stroke-width="2" />
+      <line id="dbg-v" x1="0" y1="0" x2="0" y2="0" stroke="#e879f9" stroke-width="2" />
+    </g>
+  </svg>
+
+  <div id="debug-frame"></div>
+  <pre id="debug-panel"></pre>
+
+  <!-- Minimal Top Status Pill -->
+  <div id="status-pill" style="display: none;">
+    <span id="gp-dot" class="dot"></span>
+    <span id="gp-label"></span>
+  </div>
+
+  <!-- View-Button Customization Overlay -->
+  <div id="settings-backdrop">
+    <div id="settings-card">
+      <div class="header-row">
+        <h1>Dual-Stick Cursor Settings</h1>
+        <span class="kbd-hint">View / F2</span>
+      </div>
+      <div class="hint">
+        Gamepad: D-pad moves &bull; A selects or toggles &bull; while a slider is selected the
+        D-pad adjusts it &bull; A or B leaves it.
+      </div>
+
+      <!-- Primary Region Radius -->
+      <div class="control-group">
+        <div class="label-row">
+          <span>Primary Macro Radius (% Height)</span>
+          <span id="primary-radius-label" class="val-tag">123%</span>
+        </div>
+        <input id="primary-radius" type="range" min="40" max="170" value="123" />
+      </div>
+
+      <!-- Secondary Region Radius -->
+      <div class="control-group">
+        <div class="label-row">
+          <span>Secondary Fine Radius (px)</span>
+          <span id="secondary-radius-label" class="val-tag">380 px</span>
+        </div>
+        <input id="secondary-radius" type="range" min="40" max="600" value="380" />
+      </div>
+
+      <!-- Deadzone -->
+      <div class="control-group">
+        <div class="label-row">
+          <span>Stick Radial Deadzone</span>
+          <span id="deadzone-label" class="val-tag">0.08</span>
+        </div>
+        <input id="deadzone" type="range" min="0" max="0.30" step="0.01" value="0.08" />
+      </div>
+
+      <!-- Smoothing -->
+      <div class="control-group">
+        <div class="label-row">
+          <span>Stick Smoothing (jitter filter)</span>
+          <span id="smoothing-label" class="val-tag">25%</span>
+        </div>
+        <input id="smoothing" type="range" min="0" max="1" step="0.05" value="0.25" />
+      </div>
+
+      <!-- Visual elements: each has its own switch -->
+      <div class="grid-2">
+        <label class="toggle-box">
+          <input id="show-rings" type="checkbox" checked />
+          <span>Guide Rings</span>
+        </label>
+        <label class="toggle-box">
+          <input id="swap-sticks" type="checkbox" />
+          <span>Swap Left / Right</span>
+        </label>
+        <label class="toggle-box">
+          <input id="show-primary-pointer" type="checkbox" checked />
+          <span>Primary Pointer</span>
+        </label>
+        <label class="toggle-box">
+          <input id="show-secondary-pointer" type="checkbox" checked />
+          <span>Secondary Pointer</span>
+        </label>
+        <label class="toggle-box">
+          <input id="show-center-line" type="checkbox" checked />
+          <span>Line: Center &rarr; Primary</span>
+        </label>
+        <label class="toggle-box">
+          <input id="show-tether" type="checkbox" checked />
+          <span>Line: Primary &rarr; Secondary</span>
+        </label>
+        <label class="toggle-box">
+          <input id="debug-toggle" type="checkbox" />
+          <span>Geometry Debug View</span>
+        </label>
+      </div>
+
+      <!-- Cursor Shape & Colors -->
+      <div class="grid-3">
+        <div class="control-group">
+          <span class="label-row">Cursor Shape</span>
+          <select id="cursor-shape">
+            <option value="crosshair">Crosshair</option>
+            <option value="ring">Target Ring</option>
+            <option value="diamond">Diamond</option>
+            <option value="dot">Minimal Dot</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <span class="label-row">Primary</span>
+          <input id="primary-color" type="color" value="#22d3ee" />
+        </div>
+        <div class="control-group">
+          <span class="label-row">Cursor</span>
+          <input id="secondary-color" type="color" value="#fbbf24" />
+        </div>
+      </div>
+
+      <!-- Monitor -->
+      <div class="section-title">Monitor</div>
+      <div class="monitor-row">
+        <span>Active monitor</span>
+        <span id="monitor-label" class="val-tag">1 / 1</span>
+        <button id="switch-monitor-btn" class="btn-secondary" type="button">Switch Monitor</button>
+      </div>
+
+      <!-- Gamepad button bindings -->
+      <div class="section-title">Gamepad Buttons</div>
+      <div class="hint">
+        Click a button, then press the gamepad button you want. View and Menu always open this
+        window. If another tool already sends mouse clicks for your controller, clear the click
+        bindings here to avoid double clicks.
+      </div>
+      <div id="bindings-list"></div>
+
+      <div class="btn-row">
+        <button id="preset-corners-btn" class="btn-secondary" type="button">4-Corner Preset</button>
+        <button id="resume-btn" class="btn-primary" type="button">Resume Desktop</button>
+        <button id="quit-btn" class="btn-danger" type="button">Quit</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tauri = window.__TAURI__;
+    const invoke = tauri && tauri.core ? tauri.core.invoke : null;
+    const listen = tauri && tauri.event ? tauri.event.listen : null;
+
+    const STORAGE_KEY = "dual_stick_cursor_config_v2";
+    const OLD_STORAGE_KEY = "dual_stick_cursor_config_v1";
+
+    // Actions that can be bound to a gamepad button (ids must match ACTIONS in main.rs)
+    const ACTIONS = [
+      ["leftClick", "Left click (hold to drag)"],
+      ["rightClick", "Right click"],
+      ["middleClick", "Middle click"],
+      ["scrollUp", "Scroll up (hold)"],
+      ["scrollDown", "Scroll down (hold)"],
+      ["switchMonitor", "Switch monitor"],
+    ];
+
+    const defaultBindings = {
+      leftClick: "RightTrigger2",
+      rightClick: "LeftTrigger2",
+      middleClick: "",
+      scrollUp: "",
+      scrollDown: "",
+      switchMonitor: "",
+    };
+
+    const BUTTON_LABELS = {
+      South: "A", East: "B", West: "X", North: "Y",
+      LeftTrigger: "LB", RightTrigger: "RB",
+      LeftTrigger2: "LT", RightTrigger2: "RT",
+      LeftThumb: "L3", RightThumb: "R3",
+      Select: "View", Start: "Menu", Mode: "Guide",
+      DPadUp: "D-pad Up", DPadDown: "D-pad Down",
+      DPadLeft: "D-pad Left", DPadRight: "D-pad Right",
+    };
+
+    // Colors the D-pad cycles through when a color swatch is selected in the menu
+    const NAV_PALETTE = [
+      "#22d3ee", "#38bdf8", "#818cf8", "#c084fc", "#f472b6", "#fb7185",
+      "#f97316", "#fbbf24", "#a3e635", "#34d399", "#ffffff", "#94a3b8",
+    ];
+
+    function friendlyButton(name) {
+      if (!name) return "\u2014 unbound \u2014";
+      return BUTTON_LABELS[name] ? `${BUTTON_LABELS[name]} (${name})` : name;
+    }
+
+    const defaultConfig = {
+      primaryRadiusPct: 123,
+      secondaryRadiusPx: 380,
+      deadzone: 0.08,
+      smoothing: 0.25,
+      swapSticks: false,
+      // Overlay graphics are opt-in
+      showRings: false,
+      showPrimaryPointer: false,
+      showSecondaryPointer: false,
+      showCenterLine: false,
+      showTether: false,
+      debug: false,
+      cursorShape: "crosshair",
+      primaryColor: "#22d3ee",
+      secondaryColor: "#fbbf24",
+      menuOpen: false,
+      bindings: { ...defaultBindings },
+    };
+
+    let config = { ...defaultConfig, bindings: { ...defaultBindings } };
+    try {
+      let saved = localStorage.getItem(STORAGE_KEY);
+      let migrated = false;
+      if (!saved) {
+        // settings from the first versions: keep them, but turn the overlay graphics off
+        saved = localStorage.getItem(OLD_STORAGE_KEY);
+        migrated = Boolean(saved);
+      }
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        config = {
+          ...defaultConfig,
+          ...parsed,
+          bindings: { ...defaultBindings, ...(parsed.bindings || {}) },
+          menuOpen: false,
+        };
+        if (migrated) {
+          config.showRings = false;
+          config.showPrimaryPointer = false;
+          config.showSecondaryPointer = false;
+          config.showCenterLine = false;
+          config.showTether = false;
+          config.debug = false;
+        }
+      }
+    } catch (_) {}
+
+    // DOM references
+    const settingsBackdrop = document.getElementById("settings-backdrop");
+    const statusPill = document.getElementById("status-pill");
+    const gpDot = document.getElementById("gp-dot");
+    const gpLabel = document.getElementById("gp-label");
+
+    const primaryRadiusInput = document.getElementById("primary-radius");
+    const secondaryRadiusInput = document.getElementById("secondary-radius");
+    const deadzoneInput = document.getElementById("deadzone");
+    const smoothingInput = document.getElementById("smoothing");
+    const showRingsInput = document.getElementById("show-rings");
+    const showPrimaryPointerInput = document.getElementById("show-primary-pointer");
+    const showSecondaryPointerInput = document.getElementById("show-secondary-pointer");
+    const showCenterLineInput = document.getElementById("show-center-line");
+    const showTetherInput = document.getElementById("show-tether");
+    const swapSticksInput = document.getElementById("swap-sticks");
+    const debugInput = document.getElementById("debug-toggle");
+    const cursorShapeInput = document.getElementById("cursor-shape");
+    const primaryColorInput = document.getElementById("primary-color");
+    const secondaryColorInput = document.getElementById("secondary-color");
+
+    const primaryRadiusLabel = document.getElementById("primary-radius-label");
+    const secondaryRadiusLabel = document.getElementById("secondary-radius-label");
+    const deadzoneLabel = document.getElementById("deadzone-label");
+    const smoothingLabel = document.getElementById("smoothing-label");
+    const monitorLabel = document.getElementById("monitor-label");
+    const bindingsList = document.getElementById("bindings-list");
+
+    const guideRingsGroup = document.getElementById("guide-rings-group");
+    const primaryRing = document.getElementById("primary-ring");
+    const secondaryRing = document.getElementById("secondary-ring");
+    const centerLine = document.getElementById("center-line");
+    const centerMark = document.getElementById("center-mark");
+    const tetherLine = document.getElementById("tether-line");
+    const primaryPointer = document.getElementById("primary-pointer");
+    const primaryPointerRing = document.getElementById("primary-pointer-ring");
+    const primaryPointerDot = document.getElementById("primary-pointer-dot");
+    const secondaryCursorGroup = document.getElementById("secondary-cursor-group");
+
+    const debugFrame = document.getElementById("debug-frame");
+    const debugPanel = document.getElementById("debug-panel");
+    const debugGroup = document.getElementById("debug-group");
+    const dbgH = document.getElementById("dbg-h");
+    const dbgV = document.getElementById("dbg-v");
+
+    // Status text shown in the top pill. Errors are appended so problems are visible
+    // on screen instead of failing silently in a console nobody has open.
+    let statusNote = "";
+    let listeningAction = null;
+    let lastBindKey = "";
+    let lastBindSeq = 0;
+    let lastNavSeq = 0;
+    let lastTelemetry = null;
+    let wasMenuOpen = false;
+
+    // The pill is hidden unless something is wrong (an error note is set)
+    function renderStatus() {
+      gpLabel.textContent = statusNote;
+      statusPill.style.display = statusNote && !config.menuOpen ? "flex" : "none";
+    }
+
+    function showError(msg, err) {
+      console.error(msg, err || "");
+      statusNote = msg;
+      renderStatus();
+    }
+
+    function persistConfig() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...config, menuOpen: false }));
+      } catch (_) {}
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Gamepad navigation of the settings card (D-pad / A / B arrive from Rust as nav events)
+    // ---------------------------------------------------------------------------------
+    let navIndex = 0;
+    let navEditing = false;
+
+    function navItems() {
+      return Array.from(
+        document.querySelectorAll(
+          '#settings-card input[type="range"], #settings-card input[type="checkbox"], ' +
+          '#settings-card select, #settings-card input[type="color"], #settings-card button'
+        )
+      );
+    }
+
+    function navKind(el) {
+      if (el.tagName === "SELECT") return "select";
+      if (el.tagName === "BUTTON") return "button";
+      return el.type; // range | checkbox | color
+    }
+
+    function navTarget(el) {
+      if (el.tagName === "BUTTON") return el;
+      return el.closest(".toggle-box, .control-group") || el;
+    }
+
+    function renderNavFocus(scroll) {
+      document
+        .querySelectorAll(".nav-focus, .nav-editing")
+        .forEach((n) => n.classList.remove("nav-focus", "nav-editing"));
+      if (!config.menuOpen) {
+        navEditing = false;
+        return;
+      }
+      const items = navItems();
+      if (!items.length) return;
+      if (navIndex >= items.length) navIndex = items.length - 1;
+      const target = navTarget(items[navIndex]);
+      target.classList.add(navEditing ? "nav-editing" : "nav-focus");
+      if (scroll) target.scrollIntoView({ block: "nearest" });
+    }
+
+    function adjustControl(el, kind, dir) {
+      if (kind === "range") {
+        const min = Number(el.min);
+        const max = Number(el.max);
+        const step = Number(el.step) || 1;
+        // big ranges move faster than their tiny native step
+        const stepSize = Math.max(step, (max - min) / 50);
+        let v = Number(el.value) + dir * stepSize;
+        v = Math.min(max, Math.max(min, v));
+        el.value = Number(v.toFixed(4));
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      } else if (kind === "select") {
+        const n = el.options.length;
+        el.selectedIndex = (el.selectedIndex + dir + n) % n;
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      } else if (kind === "color") {
+        let i = NAV_PALETTE.indexOf(el.value.toLowerCase());
+        if (i < 0) i = 0;
+        el.value = NAV_PALETTE[(i + dir + NAV_PALETTE.length) % NAV_PALETTE.length];
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }
+
+    function handleNav(action) {
+      if (!config.menuOpen) return;
+      const items = navItems();
+      if (!items.length) return;
+      if (navIndex >= items.length) navIndex = items.length - 1;
+      const el = items[navIndex];
+      const kind = navKind(el);
+
+      if (navEditing) {
+        // A or B leaves the control; the value stays as adjusted (changes are live)
+        if (action === "accept" || action === "back") {
+          navEditing = false;
+        } else if (action === "left" || action === "down") {
+          adjustControl(el, kind, -1);
+        } else if (action === "right" || action === "up") {
+          adjustControl(el, kind, 1);
+        }
+      } else if (action === "up") {
+        navIndex = (navIndex - 1 + items.length) % items.length;
+      } else if (action === "down") {
+        navIndex = (navIndex + 1) % items.length;
+      } else if (action === "accept") {
+        if (kind === "range" || kind === "select" || kind === "color") {
+          navEditing = true;
+        } else {
+          el.click(); // checkbox toggles, buttons press
+        }
+      }
+      renderNavFocus(true);
+    }
+
+    // ---------------------------------------------------------------------------------
+
+    function renderBindings() {
+      bindingsList.innerHTML = "";
+      ACTIONS.forEach(([id, label]) => {
+        const row = document.createElement("div");
+        row.className = "bind-row";
+
+        const name = document.createElement("span");
+        name.className = "bind-name";
+        name.textContent = label;
+
+        const isListening = listeningAction === id;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "bind-btn" + (isListening ? " listening" : "");
+        btn.textContent = isListening ? "Press a button\u2026 (View cancels)" : friendlyButton(config.bindings[id]);
+        btn.addEventListener("click", () => startBinding(isListening ? "" : id));
+
+        const clear = document.createElement("button");
+        clear.type = "button";
+        clear.className = "bind-clear";
+        clear.title = "Clear binding";
+        clear.textContent = "\u2715";
+        clear.addEventListener("click", () => {
+          config.bindings[id] = "";
+          syncConfigToRust();
+          lastBindKey = "";
+          renderBindings();
+        });
+
+        row.append(name, btn, clear);
+        bindingsList.appendChild(row);
+      });
+      renderNavFocus(false);
+    }
+
+    function applyVisualStyling() {
+      primaryRadiusInput.value = config.primaryRadiusPct;
+      secondaryRadiusInput.value = config.secondaryRadiusPx;
+      deadzoneInput.value = config.deadzone;
+      smoothingInput.value = config.smoothing;
+      showRingsInput.checked = config.showRings;
+      showPrimaryPointerInput.checked = config.showPrimaryPointer;
+      showSecondaryPointerInput.checked = config.showSecondaryPointer;
+      showCenterLineInput.checked = config.showCenterLine;
+      showTetherInput.checked = config.showTether;
+      swapSticksInput.checked = config.swapSticks;
+      debugInput.checked = config.debug;
+      cursorShapeInput.value = config.cursorShape;
+      primaryColorInput.value = config.primaryColor;
+      secondaryColorInput.value = config.secondaryColor;
+
+      primaryRadiusLabel.textContent = `${config.primaryRadiusPct}%`;
+      secondaryRadiusLabel.textContent = `${config.secondaryRadiusPx} px`;
+      deadzoneLabel.textContent = Number(config.deadzone).toFixed(2);
+      smoothingLabel.textContent = Number(config.smoothing) <= 0 ? "off" : `${Math.round(config.smoothing * 100)}%`;
+
+      // Each visual element has its own switch
+      guideRingsGroup.style.display = config.showRings ? "inline" : "none";
+      primaryPointer.style.display = config.showPrimaryPointer ? "inline" : "none";
+      secondaryCursorGroup.style.display = config.showSecondaryPointer ? "inline" : "none";
+      centerMark.style.display = config.showCenterLine ? "inline" : "none";
+
+      primaryRing.setAttribute("stroke", config.primaryColor);
+      primaryPointerRing.setAttribute("stroke", config.primaryColor);
+      primaryPointerDot.setAttribute("fill", config.primaryColor);
+      centerLine.setAttribute("stroke", config.primaryColor);
+      centerMark.setAttribute("stroke", config.primaryColor);
+      secondaryRing.setAttribute("stroke", config.secondaryColor);
+
+      // Update active cursor shape & color
+      ["crosshair", "ring", "diamond", "dot"].forEach((shape) => {
+        const el = document.getElementById(`shape-${shape}`);
+        el.style.display = config.cursorShape === shape ? "inline" : "none";
+        el.querySelectorAll("circle, line, polygon").forEach((node) => {
+          if (node.getAttribute("fill") !== "#ffffff" && node.getAttribute("fill") !== "none") {
+            node.setAttribute("fill", config.secondaryColor);
+          }
+          if (node.getAttribute("stroke") && node.getAttribute("stroke") !== "#0f172a") {
+            node.setAttribute("stroke", config.secondaryColor);
+          }
+        });
+      });
+
+      const dbg = config.debug;
+      debugFrame.style.display = dbg ? "block" : "none";
+      debugPanel.style.display = dbg ? "block" : "none";
+      debugGroup.style.display = dbg ? "inline" : "none";
+
+      settingsBackdrop.classList.toggle("open", config.menuOpen);
+      renderStatus();
+
+      // Menu just opened: start navigation at the top
+      if (config.menuOpen && !wasMenuOpen) {
+        navIndex = 0;
+        navEditing = false;
+        const card = document.getElementById("settings-card");
+        if (card) card.scrollTop = 0;
+      }
+      wasMenuOpen = config.menuOpen;
+      renderNavFocus(false);
+    }
+
+    // After a local menu change (F2 / Esc / Resume), ignore menu state from telemetry for a
+    // moment so a stale packet can't flip the menu straight back.
+    let menuLockUntil = 0;
+
+    function setMenuLocally(open) {
+      config.menuOpen = open;
+      menuLockUntil = performance.now() + 400;
+      syncConfigToRust();
+    }
+
+    async function syncConfigToRust() {
+      applyVisualStyling();
+      persistConfig();
+      if (!invoke) return;
+      try {
+        await invoke("update_config", { newConfig: config });
+      } catch (err) {
+        showError("update_config failed: " + err, err);
+      }
+    }
+
+    async function startBinding(action) {
+      if (!invoke) return;
+      try {
+        await invoke("start_binding", { action });
+      } catch (err) {
+        showError("start_binding failed: " + err, err);
+      }
+    }
+
+    // Bind UI inputs
+    primaryRadiusInput.addEventListener("input", () => {
+      config.primaryRadiusPct = Number(primaryRadiusInput.value);
+      syncConfigToRust();
+    });
+
+    secondaryRadiusInput.addEventListener("input", () => {
+      config.secondaryRadiusPx = Number(secondaryRadiusInput.value);
+      syncConfigToRust();
+    });
+
+    deadzoneInput.addEventListener("input", () => {
+      config.deadzone = Number(deadzoneInput.value);
+      syncConfigToRust();
+    });
+
+    smoothingInput.addEventListener("input", () => {
+      config.smoothing = Number(smoothingInput.value);
+      syncConfigToRust();
+    });
+
+    function bindToggle(input, key) {
+      input.addEventListener("change", () => {
+        config[key] = input.checked;
+        syncConfigToRust();
+        if (lastTelemetry) handleTelemetry(lastTelemetry);
+      });
+    }
+    bindToggle(showRingsInput, "showRings");
+    bindToggle(showPrimaryPointerInput, "showPrimaryPointer");
+    bindToggle(showSecondaryPointerInput, "showSecondaryPointer");
+    bindToggle(showCenterLineInput, "showCenterLine");
+    bindToggle(showTetherInput, "showTether");
+    bindToggle(swapSticksInput, "swapSticks");
+    bindToggle(debugInput, "debug");
+
+    cursorShapeInput.addEventListener("change", () => {
+      config.cursorShape = cursorShapeInput.value;
+      syncConfigToRust();
+    });
+
+    primaryColorInput.addEventListener("input", () => {
+      config.primaryColor = primaryColorInput.value;
+      syncConfigToRust();
+    });
+
+    secondaryColorInput.addEventListener("input", () => {
+      config.secondaryColor = secondaryColorInput.value;
+      syncConfigToRust();
+    });
+
+    document.getElementById("preset-corners-btn").addEventListener("click", () => {
+      config.primaryRadiusPct = 123;
+      config.secondaryRadiusPx = 400;
+      syncConfigToRust();
+    });
+
+    document.getElementById("switch-monitor-btn").addEventListener("click", async () => {
+      if (!invoke) return;
+      try {
+        await invoke("switch_monitor");
+      } catch (err) {
+        showError("switch_monitor failed: " + err, err);
+      }
+    });
+
+    document.getElementById("resume-btn").addEventListener("click", () => {
+      setMenuLocally(false);
+    });
+
+    document.getElementById("quit-btn").addEventListener("click", () => {
+      if (invoke) invoke("quit_app");
+    });
+
+    // Keyboard fallback. Only fires while this window has focus (e.g. when the menu is open);
+    // the gamepad View button is the primary way to open the menu.
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "F2" || (e.key === "Escape" && config.menuOpen)) {
+        setMenuLocally(!config.menuOpen);
+      }
+    });
+
+    function updateDebug(t) {
+      if (!config.debug) return;
+      // Magenta crosshair = the page's own center. Cyan ring center = what Rust sent.
+      const mx = window.innerWidth / 2;
+      const my = window.innerHeight / 2;
+      dbgH.setAttribute("x1", mx - 40);
+      dbgH.setAttribute("x2", mx + 40);
+      dbgH.setAttribute("y1", my);
+      dbgH.setAttribute("y2", my);
+      dbgV.setAttribute("x1", mx);
+      dbgV.setAttribute("x2", mx);
+      dbgV.setAttribute("y1", my - 40);
+      dbgV.setAttribute("y2", my + 40);
+
+      const d = t.debug;
+      const f = (n) => (typeof n === "number" ? n.toFixed(1) : "?");
+      const lines = [
+        `page:    ${window.innerWidth} x ${window.innerHeight} css px, dpr ${window.devicePixelRatio}`,
+        `page ctr (magenta): ${f(mx)}, ${f(my)}`,
+        `ring ctr (Rust):    ${f(t.centerX)}, ${f(t.centerY)}`,
+        `primary offset from center: ${f(t.primaryX - t.centerX)}, ${f(t.primaryY - t.centerY)}`,
+      ];
+      if (d) {
+        lines.push(
+          `window:  ${d.winX},${d.winY}  ${d.winW} x ${d.winH}  @${d.winScale}`,
+          `monitor: ${d.monX},${d.monY}  ${d.monW} x ${d.monH}  @${d.monScale}  (${t.monitorIndex + 1}/${t.monitorCount})`,
+          `OS cursor (physical): ${d.cursorX ?? "?"}, ${d.cursorY ?? "?"}`
+        );
+      }
+      debugPanel.textContent = lines.join("\n");
+    }
+
+    // Render one telemetry packet from Rust (all positions are already in page CSS pixels)
+    // Rust sends PHYSICAL window-local pixels. The webview's real scale (devicePixelRatio) can
+    // differ from what the OS API reports to Rust, so the page does the final conversion.
+    function toCssPixels(raw) {
+      const k = 1 / (window.devicePixelRatio || 1);
+      const t = { ...raw };
+      [
+        "primaryX", "primaryY", "secondaryX", "secondaryY",
+        "primaryRadiusPx", "secondaryRadiusPx", "centerX", "centerY",
+      ].forEach((key) => {
+        t[key] = raw[key] * k;
+      });
+      return t;
+    }
+
+    function handleTelemetry(raw) {
+      lastTelemetry = raw;
+      const t = toCssPixels(raw);
+      const cx = t.centerX;
+      const cy = t.centerY;
+
+      primaryRing.setAttribute("cx", cx);
+      primaryRing.setAttribute("cy", cy);
+      primaryRing.setAttribute("r", t.primaryRadiusPx);
+
+      // Primary pointer = where the primary (macro) stick currently maps to
+      primaryPointer.setAttribute(
+        "transform",
+        `translate(${t.primaryX.toFixed(1)}, ${t.primaryY.toFixed(1)})`
+      );
+
+      secondaryRing.setAttribute("cx", t.primaryX);
+      secondaryRing.setAttribute("cy", t.primaryY);
+      secondaryRing.setAttribute("r", t.secondaryRadiusPx);
+
+      // Line 1: screen center -> primary pointer (hidden while the primary stick is centered)
+      centerMark.setAttribute("cx", cx);
+      centerMark.setAttribute("cy", cy);
+      centerLine.setAttribute("x1", cx);
+      centerLine.setAttribute("y1", cy);
+      centerLine.setAttribute("x2", t.primaryX);
+      centerLine.setAttribute("y2", t.primaryY);
+      const primaryOffset = Math.hypot(t.primaryX - cx, t.primaryY - cy);
+      centerLine.style.display = config.showCenterLine && primaryOffset > 1.5 ? "inline" : "none";
+
+      // Line 2: primary pointer -> secondary pointer (only while a stick is deflected)
+      tetherLine.setAttribute("x1", t.primaryX);
+      tetherLine.setAttribute("y1", t.primaryY);
+      tetherLine.setAttribute("x2", t.secondaryX);
+      tetherLine.setAttribute("y2", t.secondaryY);
+      tetherLine.style.display = config.showTether && t.sticksActive ? "inline" : "none";
+
+      secondaryCursorGroup.setAttribute(
+        "transform",
+        `translate(${t.secondaryX.toFixed(1)}, ${t.secondaryY.toFixed(1)})`
+      );
+
+      // Rust is the source of truth for the menu (the View button toggles it there)
+      if (performance.now() > menuLockUntil && t.menuOpen !== config.menuOpen) {
+        config.menuOpen = t.menuOpen;
+        applyVisualStyling();
+      }
+
+      // A new binding was captured in Rust: adopt it and save it
+      if (t.bindSeq !== lastBindSeq) {
+        lastBindSeq = t.bindSeq;
+        config.bindings = { ...defaultBindings, ...t.bindings };
+        persistConfig();
+      }
+      listeningAction = t.listening || null;
+      const bindKey = JSON.stringify([config.bindings, listeningAction]);
+      if (bindKey !== lastBindKey) {
+        lastBindKey = bindKey;
+        renderBindings();
+      }
+
+      // D-pad / A / B pressed while the menu is open
+      if (t.navSeq !== lastNavSeq) {
+        lastNavSeq = t.navSeq;
+        handleNav(t.navAction);
+      }
+
+      monitorLabel.textContent = `${t.monitorIndex + 1} / ${t.monitorCount}`;
+
+      updateDebug(t);
+    }
+
+    // Prefer Rust events; if the event API is blocked (missing capability), fall back to
+    // polling a plain command, which works without any capability file.
+    async function startTelemetry() {
+      if (!invoke) {
+        showError("Not running inside Tauri");
+        return;
+      }
+      try {
+        if (!listen) throw new Error("event API unavailable");
+        await listen("cursor-telemetry", (event) => handleTelemetry(event.payload));
+        return;
+      } catch (err) {
+        console.warn("listen() failed, using polling fallback:", err);
+        statusNote = "polling mode (add src-tauri/capabilities/default.json)";
+        renderStatus();
+      }
+      setInterval(async () => {
+        try {
+          const t = await invoke("get_telemetry");
+          if (t) handleTelemetry(t);
+        } catch (_) {}
+      }, 16);
+    }
+
+    // Initial sync on startup
+    renderBindings();
+    syncConfigToRust();
+    startTelemetry();
+  </script>
+</body>
+</html>

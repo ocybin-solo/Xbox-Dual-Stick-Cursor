@@ -1,0 +1,19 @@
+[package]
+name = "dual-stick-cursor"
+version = "0.1.0"
+description = "Dual-stick macro + micro precision desktop cursor overlay"
+authors = ["ocybin-solo"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["macos-private-api"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# On Windows the default gilrs backend (Windows.Gaming.Input) only delivers input to the
+# FOCUSED window. The XInput backend is global, so the pad keeps working after you click
+# into another app. (Other platforms are unaffected by this feature choice.)
+gilrs = { version = "0.11", default-features = false, features = ["xinput"] }
+enigo = "0.2"
