@@ -1,7 +1,8 @@
 # Dual-Stick Cursor
 
-Control the Windows desktop cursor with an XINPUT gamepad's two sticks: Primary stick is anchored to center of screen and reaches out in a circle that reaches the top of the screen.  Second stick is anchored to the position of the primary stick, so you can use both for fine control at the screen edges... Mouse clicks, scrolling and monitor switching can be bound to any gamepad button from the built-in menu, so the app works standalone.
+Control the Windows desktop cursor with an XINPUT gamepad's two sticks: Primary stick is anchored to center of screen and reaches out in a circle that reaches the top of the screen.  Second stick is anchored to the position of the primary stick, so you can use both for fine control at the screen edges... Mouse clicks, scrolling and monitor switching can be bound to any gamepad button from the built-in menu, so the app works standalone.   You can test out how it works in a browser if you have an Xbox controller that is sending the PC joystick input : https://ocybin-solo.github.io/Gamepad-sticks-cursor-test/
 
+This app is the same thing but for the whole desktop!
 Built with [Tauri 2](https://tauri.app) (Rust) and a plain HTML/JS settings overlay.
 
 ## How it works
